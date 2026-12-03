@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Badgeuse – Nuit de l'Info</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --line:#334155; --txt:#e2e8f0; --mute:#94a3b8; --out:#f97316; --in:#22c55e; --warn:#ef4444; --acc:#38bdf8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--txt); }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:16px 24px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:1.4rem; } h1 small { color:var(--mute); font-weight:400; font-size:.9rem; margin-left:8px; }
+  #clock { font-variant-numeric: tabular-nums; color:var(--mute); }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px; display:grid; gap:24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; }
+  form { display:flex; gap:10px; flex-wrap:wrap; }
+  #name { flex:1; min-width:220px; font-size:1.5rem; padding:14px 16px; border-radius:10px; border:2px solid var(--line); background:var(--bg); color:var(--txt); outline:none; }
+  #name:focus { border-color:var(--acc); }
+  button { font:inherit; cursor:pointer; border:0; border-radius:10px; padding:12px 18px; background:var(--line); color:var(--txt); }
+  button:hover { filter:brightness(1.15); }
+  #go { font-size:1.2rem; font-weight:700; background:var(--acc); color:#0f172a; min-width:160px; }
+  #go.out { background:var(--out); } #go.in { background:var(--in); }
+  #hint { color:var(--mute); margin-top:8px; min-height:1.3em; }
+  #banner { margin-top:16px; padding:16px 20px; border-radius:10px; font-size:1.25rem; font-weight:600; display:none; }
+  #banner.out { display:block; background:rgba(249,115,22,.15); border:2px solid var(--out); }
+  #banner.in { display:block; background:rgba(34,197,94,.15); border:2px solid var(--in); }
+  #banner.err { display:block; background:rgba(239,68,68,.15); border:2px solid var(--warn); }
+  h2 { margin:0 0 14px; font-size:1.15rem; display:flex; align-items:center; gap:10px; }
+  .pill { background:var(--out); color:#0f172a; border-radius:999px; padding:2px 12px; font-size:1rem; }
+  #outside { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; }
+  .who { text-align:left; background:var(--bg); border:2px solid var(--out); padding:12px 14px; }
+  .who b { display:block; font-size:1.05rem; } .who span { color:var(--mute); font-size:.9rem; }
+  .who .t { font-size:1.4rem; font-variant-numeric:tabular-nums; color:var(--out); }
+  .who.long { border-color:var(--warn); } .who.long .t { color:var(--warn); }
+  .empty { color:var(--mute); }
+  .tools { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  .tools input { padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--txt); min-width:200px; }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--mute); font-weight:500; font-size:.9rem; } td { font-variant-numeric:tabular-nums; }
+  .tag { color:var(--out); font-weight:600; }
+  #report { display:none; }
+  @media print {
+    body { background:#fff; color:#000; } header, main { display:none !important; }
+    #report { display:block; font-size:11pt; } #report h1 { font-size:16pt; } #report h3 { margin-top:18pt; }
+    #report table { border-collapse:collapse; width:100%; } #report th, #report td { border:1px solid #999; padding:4px 6px; color:#000; }
+    #report tr { break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌙 Badgeuse <small>Nuit de l'Info – entrées / sorties</small></h1>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span id="clock"></span>
+    <button id="undo" title="Annule la toute dernière sortie ou le dernier retour">↶ Annuler la dernière action</button>
+    <button id="pdf">📄 Exporter en PDF</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <form id="f" autocomplete="off">
+      <input id="name" list="names" placeholder="Nom et prénom du participant…" autofocus aria-label="Nom et prénom">
+      <datalist id="names"></datalist>
+      <button id="go" type="submit">Valider</button>
+    </form>
+    <div id="hint">Tapez un nom puis <b>Entrée</b> : 1ʳᵉ fois = sortie, 2ᵉ fois = retour.</div>
+    <div id="banner" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="card">
+    <h2>Actuellement dehors <span class="pill" id="count">0</span></h2>
+    <div id="outside"></div>
+    <p class="empty" style="margin:10px 0 0;font-size:.9rem">Cliquez sur une personne pour enregistrer son retour. En rouge : dehors depuis plus de 30 min.</p>
+  </section>
+
+  <section class="card">
+    <div class="tools">
+      <h2 style="margin:0">Historique</h2>
+      <input id="search" placeholder="🔍 Filtrer par nom…" aria-label="Filtrer l'historique">
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Participant</th><th>Sortie</th><th>Retour</th><th>Temps dehors</th></tr></thead>
+        <tbody id="hist"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div id="report"></div>
+
+<script>
+const LONG = 30 * 60 * 1000;
+let log = [], offset = 0; // offset = horloge serveur - horloge locale
+const $ = (id) => document.getElementById(id);
+const now = () => Date.now() + offset;
+const keyOf = (n) => n.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+const fmt = (t) => new Date(t).toLocaleString('fr-FR', { weekday:'short', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit' });
+const hm = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' });
+function dur(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+  return h ? `${h} h ${String(m).padStart(2,'0')} min` : m ? `${m} min ${String(r).padStart(2,'0')} s` : `${r} s`;
+}
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+
+function apply(data) { offset = data.now - Date.now(); log = data.log; render(); }
+
+async function api(url, body) {
+  const r = await fetch(url, body === undefined ? {} : { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'Erreur serveur');
+  return data;
+}
+
+function banner(cls, text) { const b = $('banner'); b.className = cls; b.textContent = text; }
+
+async function badge(name) {
+  if (!name.trim()) return;
+  try {
+    const d = await api('/api/toggle', { name });
+    apply(d);
+    const e = d.entry;
+    if (d.type === 'sortie') banner('out', `🚪 SORTIE à ${hm(e.out)} — ${e.name}`);
+    else banner('in', `✅ RETOUR à ${hm(e.back)} — ${e.name} (dehors ${dur(e.back - e.out)})`);
+  } catch (err) { banner('err', '⚠ ' + (err.message === 'Failed to fetch' ? 'Serveur injoignable : vérifiez que la fenêtre du serveur est ouverte.' : err.message)); }
+}
+
+$('f').onsubmit = (ev) => { ev.preventDefault(); const n = $('name').value; $('name').value = ''; preview(); badge(n); $('name').focus(); };
+$('name').oninput = preview;
+function preview() {
+  const v = $('name').value, go = $('go');
+  if (!v.trim()) { go.className = ''; go.textContent = 'Valider'; return; }
+  const isOut = log.some((e) => e.key === keyOf(v) && e.back === null);
+  go.className = isOut ? 'in' : 'out';
+  go.textContent = isOut ? '✅ Retour' : '🚪 Sortie';
+}
+
+$('undo').onclick = async () => {
+  try {
+    const d = await api('/api/undo', {});
+    apply(d);
+    banner('err', d.entry ? `↶ ${d.type[0].toUpperCase() + d.type.slice(1)} — ${d.entry.name}` : 'Rien à annuler.');
+  } catch (err) { banner('err', '⚠ ' + err.message); }
+  $('name').focus();
+};
+
+$('search').oninput = render;
+
+function render() {
+  const outside = log.filter((e) => e.back === null).sort((a, b) => a.out - b.out);
+  $('count').textContent = outside.length;
+  $('outside').replaceChildren(...(outside.length ? outside.map((e) => {
+    const b = el('button', { className: 'who', title: 'Cliquer pour enregistrer le retour' },
+      el('b', { textContent: e.name }), el('span', { textContent: 'sorti(e) à ' + hm(e.out) }), el('div', { className: 't' }));
+    b.dataset.out = e.out; b.onclick = () => badge(e.name);
+    return b;
+  }) : [el('p', { className: 'empty', textContent: 'Personne dehors 🎉' })]));
+  tick();
+
+  const q = keyOf($('search').value);
+  const rows = log.filter((e) => !q || e.key.includes(q)).sort((a, b) => Math.max(b.out, b.back || 0) - Math.max(a.out, a.back || 0));
+  $('hist').replaceChildren(...rows.map((e) => el('tr', {},
+    el('td', { textContent: e.name }), el('td', { textContent: fmt(e.out) }),
+    e.back ? el('td', { textContent: fmt(e.back) }) : el('td', { className: 'tag', textContent: 'encore dehors' }),
+    el('td', { textContent: e.back ? dur(e.back - e.out) : dur(now() - e.out) + ' …' }))));
+
+  const names = [...new Map(log.map((e) => [e.key, e.name])).values()].sort((a, b) => a.localeCompare(b, 'fr'));
+  const sig = names.join('\n'); // ne pas reconstruire la liste à chaque synchro : ça fermerait l'autocomplétion
+  if ($('names').dataset.sig !== sig) { $('names').dataset.sig = sig; $('names').replaceChildren(...names.map((n) => el('option', { value: n }))); }
+  preview();
+}
+
+function tick() {
+  const t = now();
+  $('clock').textContent = new Date(t).toLocaleString('fr-FR', { weekday:'long', hour:'2-digit', minute:'2-digit', second:'2-digit' });
+  for (const b of document.querySelectorAll('.who')) {
+    const d = t - Number(b.dataset.out);
+    b.querySelector('.t').textContent = dur(d);
+    b.classList.toggle('long', d > LONG);
+  }
+}
+
+$('pdf').onclick = () => {
+  const t = now(), people = new Map();
+  for (const e of log) {
+    const p = people.get(e.key) || { name: e.name, n: 0, total: 0, out: false };
+    p.n++; p.total += (e.back || t) - e.out; p.out = p.out || e.back === null;
+    people.set(e.key, p);
+  }
+  const sorted = [...people.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const table = (head, rows) => el('table', {}, el('thead', {}, el('tr', {}, ...head.map((h) => el('th', { textContent: h })))),
+    el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', { textContent: c }))))));
+  const still = log.filter((e) => e.back === null);
+  $('report').replaceChildren(
+    el('h1', { textContent: "Nuit de l'Info — Registre des entrées / sorties" }),
+    el('p', { textContent: `Généré le ${fmt(t)} · ${log.length} sortie(s) · ${people.size} participant(s) · ${still.length} encore dehors` }),
+    el('h3', { textContent: 'Récapitulatif par participant' }),
+    table(['Participant', 'Nb de sorties', 'Temps total dehors', 'Statut'], sorted.map((p) => [p.name, p.n, dur(p.total), p.out ? 'ENCORE DEHORS' : 'Rentré(e)'])),
+    el('h3', { textContent: 'Journal complet (chronologique)' }),
+    table(['Participant', 'Sortie', 'Retour', 'Temps dehors'], [...log].sort((a, b) => a.out - b.out).map((e) => [e.name, fmt(e.out), e.back ? fmt(e.back) : 'ENCORE DEHORS', dur((e.back || t) - e.out)])));
+  window.print();
+};
+
+async function refresh() { try { apply(await api('/api/state')); } catch {} }
+refresh();
+setInterval(refresh, 3000); // synchro si plusieurs appareils badgent
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
